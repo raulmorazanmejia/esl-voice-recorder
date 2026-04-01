@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { font-family: sans-serif; padding: 20px; text-align: center; }
+    button { padding: 15px; margin: 10px; font-size: 16px; border-radius: 8px; border: none; width: 80%; cursor: pointer; }
+    #record { background: #ff4757; color: white; }
+    #stop { background: #2f3542; color: white; display: none; }
+    input { padding: 12px; width: 80%; margin-bottom: 10px; font-size: 16px; border: 1px solid #ccc; border-radius: 4px; }
+    #status { color: #555; margin-top: 15px; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <h2>ESL Voice Recorder</h2>
+  <p>Type your name, hit record, and speak!</p>
+  
+  <input type="text" id="studentName" placeholder="Student Full Name">
+  
+  <button id="record">🎤 Start Recording</button>
+  <button id="stop">⏹️ Stop & Submit</button>
+  
+  <div id="status">Ready.</div>
+
+  <script>
+    // CRITICAL: Replace the link below with your Google Web App URL (the one ending in /exec)
+    const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbw1bm1_f9x8r1j6uGq9iw2VErT8AmyIZP8JAX2KvVblTcK38pU-Rj67DI_XC4yxT4e0/exec";
+
+    let mediaRecorder;
+    let audioChunks = [];
+
+    document.getElementById('record').onclick = async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        mediaRecorder = new MediaRecorder(stream);
+        audioChunks = [];
+        mediaRecorder.start();
+        
+        document.getElementById('status').innerText = "Recording now... (Tap Stop when done)";
+        document.getElementById('status').style.color = "red";
+        document.getElementById('record').style.display = "none";
+        document.getElementById('stop').style.display = "block";
+
+        mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
+        
+        mediaRecorder.onstop = async () => {
+          document.getElementById('status').innerText = "Sending audio to teacher... please wait.";
+          document.getElementById('status').style.color = "blue";
+          
+          const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+          const reader = new FileReader();
+          reader.readAsDataURL(audioBlob);
+          reader.onloadend = async () => {
+            const payload = {
+              base64: reader.result,
+              fileName: "ESL_" + document.getElementById('studentName').value + "_" + Date.now() + ".webm",
+              studentName: document.getElementById('studentName').value
+            };
+
+            // This "dials" your Google Spreadsheet
+            await fetch(GOOGLE_SCRIPT_URL, {
+              method: 'POST',
+              mode: 'no-cors',
+              body: JSON.stringify(payload)
+            });
+
+            document.getElementById('status').innerText = "✅ Success! Sent to teacher.";
+            document.getElementById('status').style.color = "green";
+            document.getElementById('stop').style.display = "none";
+            document.getElementById('record').style.display = "block";
+            document.getElementById('record').innerText = "🎤 Record Another Response";
+          };
+        };
+      } catch (err) {
+        document.getElementById('status').innerText = "Error: Please allow microphone access!";
+      }
+    };
+
+    document.getElementById('stop').onclick = () => mediaRecorder.stop();
+  </script>
+</body>
+</html>
